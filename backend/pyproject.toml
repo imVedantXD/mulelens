@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mulelens"
+version = "0.1.0"
+description = "MuleLens synthetic cross-bank graph risk demo"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn",
+  "pydantic"
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
