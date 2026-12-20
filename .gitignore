@@ -1,0 +1,36 @@
+# Python environments, caches and generated package metadata
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Node and generated frontend build
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Local editor/OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Presentation, private working notes, and non-app demo helpers (keep local if useful)
+/submission/
+/scripts/
+/FINAL_READINESS_CHECK.md
+/FRESH_START_AND_PUBLISH.md
+/HUMAN_SUBMISSION_RUNBOOK.md
+/PUBLISH_AND_AFTER_LAUNCH_GUIDE.md
+/ULTRA_DETAILED_COMPLETION_PLAYBOOK.md
+/MuleLens_App_Upgrade_Source.zip
+/vercel.json
+docs/EVAL_CLAIMS_FIX_GUIDE.md
+docs/PROGRESS.md

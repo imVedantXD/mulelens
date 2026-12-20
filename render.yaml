@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: mulelens-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: MULELENS_CORS_ORIGINS
+        sync: false
+      - key: MULELENS_HMAC_SALT
+        sync: false
