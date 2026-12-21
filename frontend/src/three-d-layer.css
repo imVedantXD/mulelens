@@ -1,0 +1,13 @@
+/* Lightweight CSS 3D: gives the network a dimensional instrument-panel feel without WebGL, external assets, or a heavy 3D dependency. */
+.hero-visual{perspective:1100px;transform-style:preserve-3d;isolation:isolate;transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s}
+.hero-visual:hover{transform:translateY(-3px) rotateX(1deg);box-shadow:0 34px 85px #10181738}
+.hero-visual .network-art{perspective:900px;isolation:isolate}
+.hero-visual .network-art:before{content:"";position:absolute;z-index:-1;width:min(56%,440px);aspect-ratio:1;left:50%;top:48%;transform:translate(-50%,-50%) rotateX(62deg) rotateZ(-28deg);border-radius:50%;border:1px solid #b7f36a4c;background:radial-gradient(circle at 50% 47%,#b7f36a21 0,#6b9d4b12 35%,transparent 69%);box-shadow:0 0 70px #b7f36a13,inset 0 0 35px #b7f36a12;animation:orbit-drift 18s linear infinite}
+.hero-visual .network-art:after{content:"";position:absolute;z-index:-1;width:min(39%,300px);aspect-ratio:1;left:50%;top:48%;transform:translate(-50%,-50%) rotateX(68deg) rotateZ(34deg);border:1px dashed #d6e7c22b;border-radius:50%;animation:orbit-drift 28s linear infinite reverse}
+.hero-visual .network-art svg{position:relative;z-index:1;transform:perspective(1000px) rotateX(5deg) rotateY(-4deg) scale(1.025);transform-origin:50% 50%;transition:transform .5s ease}
+.hero-visual:hover .network-art svg{transform:perspective(1000px) rotateX(2deg) rotateY(-1deg) scale(1.045)}
+.hero-orbit{transform:rotateX(68deg);opacity:.8}.orb-a{animation:orbit-drift 32s linear infinite}.orb-b{animation:orbit-drift 24s linear infinite reverse}
+@keyframes orbit-drift{from{rotate:0deg}to{rotate:360deg}}
+.graph-panel .network-art{perspective:1000px}.graph-panel .network-art svg{transform:perspective(1100px) rotateX(3deg);transform-origin:center;filter:drop-shadow(0 8px 18px #0a1110aa)}
+@media(max-width:700px){.hero-visual .network-art svg{transform:perspective(1000px) rotateX(2deg) rotateY(-1deg) scale(1.02)}.hero-visual:hover{transform:none}.hero-visual .network-art:before{width:72%}.hero-visual .network-art:after{width:50%}}
+@media(prefers-reduced-motion:reduce){.hero-visual,.hero-visual .network-art:before,.hero-visual .network-art:after,.orb-a,.orb-b{animation:none!important;transition:none!important}.hero-visual .network-art svg,.graph-panel .network-art svg{transform:none!important}}
