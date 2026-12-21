@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowDownRight, ArrowUpRight, Check, ChevronDown, CircleHelp, Eye, Fingerprint, Gauge, GitBranch, Layers3, Menu, Network, RefreshCw, Search, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
 import './style.css';
+import './art-direction.css';
 
 type Page = 'Overview' | 'Network' | 'Cases' | 'Privacy' | 'Evaluation' | 'Audit' | 'Responsible use';
 type Node = { id: string; bank: string; risk: number; tier: string; cleared: boolean; candidate_patterns?: string[]; size: number; observable: boolean };
@@ -43,6 +44,9 @@ function App() {
   const [lens, setLens] = useState('bank:A');
   const [threshold, setThreshold] = useState(40);
   const [minRisk, setMinRisk] = useState(0);
+  const [caseMinRisk, setCaseMinRisk] = useState(40);
+  const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -66,12 +70,31 @@ function App() {
     return () => { live = false; };
   }, [threshold]);
   useEffect(() => {
-    if (page === 'Cases') api<any[]>('/accounts?min_risk=40&limit=100').then(setAccounts).catch(e => setError((e as Error).message));
+    if (page === 'Cases') api<any[]>(`/accounts?min_risk=${caseMinRisk}&limit=100`).then(setAccounts).catch(e => setError((e as Error).message));
     if (page === 'Privacy') api<any>('/privacy/compare').then(setPrivacy).catch(e => setError((e as Error).message));
     if (page === 'Audit') api<any>('/audit').then(setAudit).catch(e => setError((e as Error).message));
-  }, [page, toast]);
+  }, [page, toast, caseMinRisk]);
   const filteredAccounts = useMemo(() => accounts.filter(a => `${a.id} ${a.bank} ${a.tier}`.toLowerCase().includes(query.toLowerCase())), [accounts, query]);
-  const pickPage = (p: Page) => { setPage(p); setMobileMenu(false); setSelected(null); };
+  const pickPage = (p: Page) => { setPage(p); setMobileMenu(false); setSelected(null); setSelectedNode(null); };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); pickPage('Cases'); window.setTimeout(() => searchRef.current?.focus(), 0); }
+      if (event.key === 'Escape') { setMobileMenu(false); setSelectedNode(null); }
+    };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  async function refreshAll() {
+    setBusy(true); setError('');
+    try {
+      const [s, g, e] = await Promise.all([api<any>('/summary'), api<Graph>(`/graph?lens=${encodeURIComponent(lens)}&min_risk=${minRisk}`), api<any>(`/eval?threshold=${threshold}`)]);
+      setSummary(s); setGraph(g); setEvaluation(e); setStatus('ok');
+      if (page === 'Cases') setAccounts(await api<any[]>(`/accounts?min_risk=${caseMinRisk}&limit=100`));
+      if (page === 'Audit') setAudit(await api<any>('/audit'));
+      if (page === 'Privacy') setPrivacy(await api<any>('/privacy/compare'));
+      setToast('All visible demo data refreshed.');
+    } catch (e) { setStatus('error'); setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
 
   async function submitReview(decision: 'confirm' | 'false_positive') {
     if (!selected?.id || reviewNote.trim().length < 3) { setToast('Choose an account and enter a note (at least 3 characters).'); return; }
@@ -91,12 +114,12 @@ function App() {
     </aside>
     {mobileMenu && <button className="scrim" aria-label="Close navigation" onClick={() => setMobileMenu(false)} />}
     <main className="main-shell">
-      <header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X /> : <Menu />}</button><div className="breadcrumb"><span>SIMULATION</span><span className="crumb-slash">/</span><b>{page.toUpperCase()}</b></div><div className="topbar-right"><span className="live-status"><i className={status === 'error' ? 'is-error' : ''} />{status === 'error' ? 'API CONNECTION ISSUE' : 'SANDBOX ACTIVE'}</span><button className="icon-button" title="Refresh live summary" aria-label="Refresh live summary" onClick={() => void loadSummary()}><RefreshCw size={15} /></button></div></header>
+      <header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X /> : <Menu />}</button><div className="breadcrumb"><span>SIMULATION</span><span className="crumb-slash">/</span><b>{page.toUpperCase()}</b></div><div className="topbar-right"><span className="live-status"><i className={status === 'error' ? 'is-error' : ''} />{status === 'error' ? 'API CONNECTION ISSUE' : 'SANDBOX ACTIVE'}</span><button className="icon-button" title="Refresh live summary" aria-label="Refresh live summary" onClick={() => void refreshAll()}><RefreshCw size={15} /></button></div></header>
       <div className="prototype-banner"><ShieldAlert size={15} /><span><b>RESEARCH PROTOTYPE</b> · Fictional Bank A–F · Heuristic scores · Flags are for human review only</span><button onClick={() => pickPage('Responsible use')}>READ SCOPE <ArrowUpRight size={12} /></button></div>
       {error && <div className="global-error" role="alert"><ShieldAlert size={16} /><span><b>Could not load live API data.</b> {error}</span><button onClick={() => { setError(''); void loadSummary(); }} aria-label="Dismiss error"><X size={15} /></button></div>}
       {page === 'Overview' && <Overview summary={summary} status={status} graph={graph} onPage={pickPage} />}
-      {page === 'Network' && <NetworkPage graph={graph} lens={lens} setLens={setLens} minRisk={minRisk} setMinRisk={setMinRisk} busy={busy} />}
-      {page === 'Cases' && <CasesPage data={filteredAccounts} query={query} setQuery={setQuery} selected={selected} setSelected={setSelected} note={reviewNote} setNote={setReviewNote} submitReview={submitReview} />}
+      {page === 'Network' && <NetworkPage graph={graph} lens={lens} setLens={setLens} minRisk={minRisk} setMinRisk={setMinRisk} busy={busy} selectedNode={selectedNode} setSelectedNode={setSelectedNode} />}
+      {page === 'Cases' && <CasesPage data={filteredAccounts} query={query} setQuery={setQuery} searchRef={searchRef} minRisk={caseMinRisk} setMinRisk={setCaseMinRisk} selected={selected} setSelected={setSelected} note={reviewNote} setNote={setReviewNote} submitReview={submitReview} />}
       {page === 'Privacy' && <PrivacyPage data={privacy} />}
       {page === 'Evaluation' && <EvaluationPage data={evaluation} threshold={threshold} setThreshold={setThreshold} />}
       {page === 'Audit' && <AuditPage data={audit} />}
@@ -113,7 +136,7 @@ function PageIntro({ index, eyebrow, title, copy, action }: { index: string; eye
 function StatCard({ label, value, detail, tone = 'blue' }: { label: string; value: unknown; detail: string; tone?: string }) {
   return <article className={`stat-card ${tone}`}><div className="stat-top"><span>{label}</span><ArrowUpRight size={14} /></div><strong>{fmt(value)}</strong><small>{detail}</small><div className="stat-spark" /></article>;
 }
-function NetworkArt({ graph, height = 300 }: { graph: Graph | null; height?: number }) {
+function NetworkArt({ graph, height = 300, onSelect }: { graph: Graph | null; height?: number; onSelect?: (node: Node) => void }) {
   const nodes = (graph?.nodes || []).slice(0, 110);
   const points = useMemo(() => nodes.map((node, i) => {
     const angle = i * 2.39996; const radius = 34 + (i % 6) * 4;
@@ -127,7 +150,7 @@ function NetworkArt({ graph, height = 300 }: { graph: Graph | null; height?: num
       <ellipse cx="500" cy="250" rx="410" ry="215" fill="url(#networkGlow)" />
       {[90,150,210].map(r => <ellipse key={r} cx="500" cy="250" rx={r * 1.78} ry={r} fill="none" stroke="#dce5f2" strokeOpacity=".10" strokeDasharray="3 9" />)}
       {edges.map((edge, i) => { const a = byId.get(edge.source), b = byId.get(edge.target); if (!a || !b) return null; return <line key={`${edge.source}-${edge.target}-${i}`} x1={a.x * 10} y1={a.y * 5} x2={b.x * 10} y2={b.y * 5} stroke={edge.cross_bank ? '#1E6EF3' : '#9eabbc'} strokeOpacity={edge.cross_bank ? '.44' : '.20'} strokeWidth={edge.cross_bank ? 1.6 : 1} />; })}
-      {points.map(({ node, x, y }, i) => <g key={node.id} className="graph-node" tabIndex={0} role="img" aria-label={`Synthetic token node ${i + 1}, risk ${node.risk}`}><circle cx={x * 10} cy={y * 5} r={node.tier === 'high' ? 6 : node.cleared ? 4 : 3.5} fill={node.tier === 'high' ? '#f26b59' : node.cleared ? '#48a582' : '#1E6EF3'} filter={node.tier === 'high' ? 'url(#nodeGlow)' : undefined} /><title>{node.bank} · heuristic risk {node.risk} · synthetic token</title></g>)}
+      {points.map(({ node, x, y }, i) => <g key={node.id} className="graph-node" tabIndex={0} role={onSelect ? 'button' : 'img'} aria-label={`Synthetic token node ${i + 1}, risk ${node.risk}`} onClick={() => onSelect?.(node)} onKeyDown={e => e.key === 'Enter' && onSelect?.(node)}><circle cx={x * 10} cy={y * 5} r={node.tier === 'high' ? 6 : node.cleared ? 4 : 3.5} fill={node.tier === 'high' ? '#f26b59' : node.cleared ? '#48a582' : '#1E6EF3'} filter={node.tier === 'high' ? 'url(#nodeGlow)' : undefined} /><title>{node.bank} · heuristic risk {node.risk} · synthetic token</title></g>)}
     </svg>
     <div className="network-overlay-label"><span className="live-dot" /> {fmt(nodes.length)} TOKENS IN CURRENT VIEW</div>
     <div className="network-key"><span><i className="key-blue" /> LOWER SCORE</span><span><i className="key-coral" /> REVIEW PRIORITY</span><span><i className="key-green" /> HUB EXCEPTION</span></div>
@@ -142,16 +165,17 @@ function Overview({ summary, status, graph, onPage }: { summary: any; status: st
     <section className="closing-note"><span className="note-mark">!</span><div><b>Prototype, not product.</b><span>One synthetic fixture cannot establish real-world accuracy, fairness, or operational readiness.</span></div><button onClick={() => onPage('Evaluation')}>Read evaluation notes <ArrowUpRight size={14} /></button></section>
   </>;
 }
-function NetworkPage({ graph, lens, setLens, minRisk, setMinRisk, busy }: { graph: Graph | null; lens: string; setLens: (s: string) => void; minRisk: number; setMinRisk: (n: number) => void; busy: boolean }) {
+function NetworkPage({ graph, lens, setLens, minRisk, setMinRisk, busy, selectedNode, setSelectedNode }: { graph: Graph | null; lens: string; setLens: (s: string) => void; minRisk: number; setMinRisk: (n: number) => void; busy: boolean; selectedNode: Node | null; setSelectedNode: (n: Node | null) => void }) {
   return <><PageIntro index="01" eyebrow="TOPOLOGY EXPLORER" title="The network, in fragments." copy="Switch between a fictional institution's local view and a tokenized aggregate view. This is an illustration—not a live federation." action={<span className="data-status"><i /> {busy ? 'UPDATING GRAPH' : 'SYNTHETIC FIXTURE'}</span>} />
     <div className="control-strip"><div className="segmented-control" aria-label="Choose synthetic view">{['bank:A','bank:B','bank:C','bank:D','bank:E','bank:F','federated'].map(x => <button key={x} className={lens === x ? `selected ${x === 'federated' ? 'is-federated' : ''}` : ''} onClick={() => setLens(x)}>{x === 'federated' ? 'Aggregate' : `Bank ${x.slice(-1)}`}</button>)}</div><label className="range-control">MINIMUM SCORE <b>{minRisk}</b><input type="range" min="0" max="100" value={minRisk} onChange={e => setMinRisk(Number(e.target.value))} aria-label="Minimum heuristic score" /></label></div>
-    <div className="graph-panel"><div className="graph-panel-head"><div><span>NETWORK VIEW / {lens === 'federated' ? 'TOKENIZED AGGREGATE' : `LOCAL ${lens.replace('bank:', 'BANK ')}`}</span><small>{lens === 'federated' ? 'Tokens remain linkable in this shared-salt demo.' : 'Fictional institution-local simulation.'}</small></div><span className="graph-count">{fmt(graph?.nodes.length)} NODES <b>·</b> {fmt(graph?.edges.length)} EDGES</span></div><NetworkArt graph={graph} height={500} />{(!graph || graph.nodes.length === 0) && <div className="empty-overlay">No nodes meet this score filter. Lower the threshold to inspect more of the synthetic graph.</div>}</div>
+    <div className="graph-panel"><div className="graph-panel-head"><div><span>NETWORK VIEW / {lens === 'federated' ? 'TOKENIZED AGGREGATE' : `LOCAL ${lens.replace('bank:', 'BANK ')}`}</span><small>{lens === 'federated' ? 'Tokens remain linkable in this shared-salt demo.' : 'Fictional institution-local simulation.'}</small></div><span className="graph-count">{fmt(graph?.nodes.length)} NODES <b>·</b> {fmt(graph?.edges.length)} EDGES</span></div><NetworkArt graph={graph} height={500} onSelect={setSelectedNode} />{(!graph || graph.nodes.length === 0) && <div className="empty-overlay">No nodes meet this score filter. Lower the threshold to inspect more of the synthetic graph.</div>}</div>
+    {selectedNode && <section className="node-inspector"><div><span>SELECTED SYNTHETIC NODE</span><button onClick={() => setSelectedNode(null)} aria-label="Close node details"><X size={15}/></button></div><strong>{lens === 'federated' ? 'Token ' : ''}{selectedNode.id}</strong><p>{selectedNode.bank} · heuristic score {selectedNode.risk}/100 · {selectedNode.tier === 'high' ? 'priority for human review' : selectedNode.cleared ? 'hub exception' : 'review signal'}</p><small>Selection is exploratory only; it is not a finding or decision.</small></section>}
     <div className="below-graph"><div><b>Reading the visual</b><span>Color describes the current heuristic tier; it is not a probability of fraud.</span></div><div><b>Inspect a node</b><span>Node selection is visual only in this prototype. Use Cases for the reviewable synthetic records.</span></div><span className="scope-stamp">HUMAN REVIEW ONLY</span></div>
   </>;
 }
-function CasesPage({ data, query, setQuery, selected, setSelected, note, setNote, submitReview }: { data: any[]; query: string; setQuery: (s: string) => void; selected: any; setSelected: (a: any) => void; note: string; setNote: (s: string) => void; submitReview: (d: 'confirm' | 'false_positive') => void }) {
+function CasesPage({ data, query, setQuery, searchRef, minRisk, setMinRisk, selected, setSelected, note, setNote, submitReview }: { data: any[]; query: string; setQuery: (s: string) => void; searchRef: React.RefObject<HTMLInputElement | null>; minRisk: number; setMinRisk: (n: number) => void; selected: any; setSelected: (a: any) => void; note: string; setNote: (s: string) => void; submitReview: (d: 'confirm' | 'false_positive') => void }) {
   return <><PageIntro index="02" eyebrow="REVIEW WORKSPACE" title="Signals to investigate." copy="Synthetic heuristic flags, sorted for inspection. A listed account is not evidence of wrongdoing." action={<div className="queue-count"><b>{data.length}</b><span>DEMO RECORDS</span></div>} />
-    <div className="case-toolbar"><label className="search-box"><Search size={15} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search synthetic token or bank" /><kbd>⌘ F</kbd></label><span className="case-filter"><span className="live-dot" /> SCORE ≥ 40 <ChevronDown size={13} /></span><span className="case-warning">FICTIONAL DATA</span></div>
+    <div className="case-toolbar"><label className="search-box"><Search size={15} /><input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search synthetic account or bank" /><kbd>Ctrl K</kbd></label><label className="case-filter"><span className="live-dot" /> MIN SCORE <select aria-label="Minimum risk score for case queue" value={minRisk} onChange={e => setMinRisk(Number(e.target.value))}>{[0,20,40,60,80].map(n => <option key={n} value={n}>{n}+</option>)}</select></label><span className="case-warning">FICTIONAL DATA</span></div>
     <div className="case-layout"><div className="case-table-wrap"><table className="case-table"><thead><tr><th>SIMULATED ACCOUNT</th><th>INSTITUTION</th><th>HEURISTIC SCORE</th><th>STATE</th><th></th></tr></thead><tbody>{data.map((a, i) => <tr key={a.id} className={selected?.id === a.id ? 'row-selected' : ''} onClick={() => setSelected(a)} tabIndex={0} onKeyDown={e => e.key === 'Enter' && setSelected(a)}><td><span className="table-token"><i>{String(i + 1).padStart(2, '0')}</i>{a.id}</span></td><td>{a.bank}</td><td><span className={`score-tag ${a.tier}`}>{a.risk}<small>/100</small></span></td><td><span className="tier-label">{a.tier === 'high' ? 'PRIORITY REVIEW' : 'REVIEW'}</span></td><td><ArrowUpRight size={14} /></td></tr>)}</tbody></table>{data.length === 0 && <div className="empty-state"><Layers3 size={20} /><b>No matching demo records</b><span>Try a different synthetic token or refresh the list.</span></div>}</div>
       <aside className="case-detail"><div className="detail-label">SELECTED SIMULATION RECORD</div>{selected ? <><div className="detail-id">{selected.id}</div><div className="detail-meta"><span>{selected.bank}</span><span className={`score-tag ${selected.tier}`}>{selected.risk} / 100</span></div><div className="detail-section"><b>HEURISTIC SIGNALS</b>{(selected.reasons || []).length ? selected.reasons.map((r: any) => <div className="reason-row" key={r.code}><i /> <span><b>{r.label}</b><small>{r.evidence}</small></span></div>) : <p>No explanation signals returned for this record.</p>}</div><div className="review-form"><label htmlFor="review-note">REVIEW NOTE <span>· REQUIRED</span></label><textarea id="review-note" value={note} onChange={e => setNote(e.target.value)} placeholder="Write a short synthetic demo note…" maxLength={500} /><div className="review-actions"><button onClick={() => submitReview('false_positive')}>Mark benign</button><button className="review-confirm" onClick={() => submitReview('confirm')}>Confirm for review <ArrowUpRight size={13} /></button></div><small>Demo decision only. Audit storage is temporary and resets on restart.</small></div></> : <div className="select-prompt"><div className="select-icon"><Eye size={18} /></div><b>Choose a synthetic record</b><span>Inspect heuristic reasons and record a temporary demo review.</span></div>}</aside></div>
   </>;
